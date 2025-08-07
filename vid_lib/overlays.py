@@ -530,20 +530,10 @@ class OverlayProcessor:
             
             # Resize overlay to bbox dimensions FIRST - using proper scaling
             bbox_x, bbox_y, bbox_width, bbox_height = bbox
-            print(f"📦 BBox: x={bbox_x}, y={bbox_y}, w={bbox_width}, h={bbox_height}")
-            print(f"📹 Original overlay size: {overlay_clip.w}x{overlay_clip.h}")
-            print(f"📐 Original aspect ratio: {overlay_clip.w/overlay_clip.h:.3f}")
-            print(f"📐 Target aspect ratio: {bbox_width/bbox_height:.3f}")
-            
             if (overlay_clip.w, overlay_clip.h) != (bbox_width, bbox_height):
                 # Use resize with newsize parameter to force exact dimensions (stretch if needed)
                 overlay_clip = overlay_clip.resize(newsize=(bbox_height, bbox_width))
-                #save resized overlay
-                # overlay_clip.write_videofile("resized_overlay.mp4")
-                print(f"📏 Resized (stretched) overlay to bbox size: {bbox_width}x{bbox_height}")
-                print(f"✅ Final overlay size: {overlay_clip.w}x{overlay_clip.h}")
-            else:
-                print(f"✅ Overlay already at bbox size: {bbox_width}x{bbox_height}")
+                print(f"📏 Resized overlay to: {bbox_width}x{bbox_height}")
             
             # Apply chroma key if enabled - use simple working approach
             if chroma_key:
