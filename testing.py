@@ -1,11 +1,13 @@
 import vid_lib
+import os
 
 TransitionProcessor = vid_lib.TransitionProcessor()
+OverlayProcessor = vid_lib.OverlayProcessor()
 
-vid1_path="vid1.mp4"
-vid2_path="vid5.mp4"
+vid1_path="input_vids/vid1.mp4"
+vid2_path="input_vids/vid5.mp4"
 mask_path="/Users/rajeshkammaluri/mine/content_creation2/masks/12F888piCUPY.mp4"
-
+overlay_path="/Users/rajeshkammaluri/mine/content_creation2/gap_cutter_output2/20 Transitions (Orange)_segment_01.mp4"
 
 vid1 = TransitionProcessor.load_video(vid1_path)
 target_size = (1080, 1920)
@@ -14,7 +16,8 @@ vid2 = vid2.resize(target_size)
 vid1 = vid1.resize(target_size)
 mask = TransitionProcessor.load_video(mask_path)
 mask = mask.resize(target_size)
-
+overlay = TransitionProcessor.load_video(overlay_path)
+overlay = overlay.resize(target_size)
 config = {
     "transition_type": "mask",
     "duration": 0.7,
@@ -42,5 +45,11 @@ cross_fade_video,cross_fade_junction_info = TransitionProcessor.create_transitio
 output_path="outputs_test/mask_transition_video.mp4"
 print(cross_fade_junction_info)
 
+if not os.path.exists(output_path):
+    TransitionProcessor.save_video(cross_fade_video, output_path)
 
-TransitionProcessor.save_video(cross_fade_video, output_path)
+overlay_output_path="outputs_test/overlay_video.mp4"
+cross_fade_junction_info["video"]= overlay
+# if not os.path.exists(overlay_output_path):
+overlay_video = OverlayProcessor.apply_overlay(cross_fade_video, cross_fade_junction_info)
+TransitionProcessor.save_video(overlay_video, overlay_output_path)
