@@ -528,14 +528,20 @@ class OverlayProcessor:
             middle_base = base_clip.subclip(overlay_start, overlay_end)
             overlay_clip = overlay_video.subclip(0, min(actual_duration, overlay_video.duration))
             
-            # Resize overlay to bbox dimensions FIRST
+            # Resize overlay to bbox dimensions FIRST - using proper scaling
             bbox_x, bbox_y, bbox_width, bbox_height = bbox
             print(f"📦 BBox: x={bbox_x}, y={bbox_y}, w={bbox_width}, h={bbox_height}")
             print(f"📹 Original overlay size: {overlay_clip.w}x{overlay_clip.h}")
+            print(f"📐 Original aspect ratio: {overlay_clip.w/overlay_clip.h:.3f}")
+            print(f"📐 Target aspect ratio: {bbox_width/bbox_height:.3f}")
             
             if (overlay_clip.w, overlay_clip.h) != (bbox_width, bbox_height):
-                overlay_clip = overlay_clip.resize((bbox_width, bbox_height))
-                print(f"📏 Resized overlay to bbox size: {bbox_width}x{bbox_height}")
+                # Use resize with newsize parameter to force exact dimensions (stretch if needed)
+                overlay_clip = overlay_clip.resize(newsize=(bbox_height, bbox_width))
+                #save resized overlay
+                # overlay_clip.write_videofile("resized_overlay.mp4")
+                print(f"📏 Resized (stretched) overlay to bbox size: {bbox_width}x{bbox_height}")
+                print(f"✅ Final overlay size: {overlay_clip.w}x{overlay_clip.h}")
             else:
                 print(f"✅ Overlay already at bbox size: {bbox_width}x{bbox_height}")
             
@@ -595,8 +601,9 @@ class OverlayProcessor:
                         target_w = int(bbox_width * scale[0])
                         target_h = int(bbox_height * scale[1])
                     
-                    spatial_overlay = spatial_overlay.resize((target_w, target_h))
+                    spatial_overlay = spatial_overlay.resize(newsize=(target_w, target_h))
                     print(f"🔍 Applied scaling: {scale} -> {target_w}x{target_h}")
+                    print(f"✅ Scaled overlay size: {spatial_overlay.w}x{spatial_overlay.h}")
                 
                 # Apply rotation if needed
                 if rotation != 0:

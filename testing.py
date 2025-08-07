@@ -73,7 +73,8 @@ if not os.path.exists(output_path):
 bbox_overlay_path="/Users/rajeshkammaluri/mine/content_creation2/input_vids/sliders/slider_multiple_sliders.mp4"
 
 bbox_overlay = TransitionProcessor.load_video(bbox_overlay_path)
-bbox_overlay = bbox_overlay.resize(target_size)
+# Don't resize here - let spatial overlay handle proper resizing
+print(f"🎯 Original slider video: duration={bbox_overlay.duration:.2f}s, size={bbox_overlay.size}")
 
 print(f"🎯 Arrow video duration: {bbox_overlay.duration:.2f}s, size: {bbox_overlay.size}")
 print(f"🎯 Base video duration: {vid1.duration:.2f}s, size: {vid1.size}")
