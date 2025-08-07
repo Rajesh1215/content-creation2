@@ -48,27 +48,47 @@ print(cross_fade_junction_info)
 if not os.path.exists(output_path):
     TransitionProcessor.save_video(cross_fade_video, output_path)
 
-overlay_output_path="outputs_test/overlay_video.mp4"
-cross_fade_junction_info["video"]= overlay
-overlay_video = OverlayProcessor.apply_overlay(cross_fade_video, cross_fade_junction_info)
+# overlay_output_path="outputs_test/overlay_video.mp4"
+# cross_fade_junction_info["video"]= overlay
+# overlay_video = OverlayProcessor.apply_overlay(cross_fade_video, cross_fade_junction_info)
 
-if not os.path.exists(overlay_output_path):
-    TransitionProcessor.save_video(overlay_video, overlay_output_path)
-zoomtime = cross_fade_junction_info["start"] -0.3
-zoom_config = {
-    "zoom_sequence": [
-        {"time": zoomtime, "zoom": 1.5, "center": (0.5, 0.5), "type": "dynamic", "duration": 0.3, "speed": "smooth"},
-        {"time": zoomtime+0.3, "zoom": 1.3, "center": (0.5, 0.5), "type": "dynamic", "duration": 0.3, "speed": "smooth"},
-        {"time": zoomtime+0.6, "zoom": 1.5, "center": (0.5, 0.5), "type": "dynamic", "duration": 0.3, "speed": "smooth"},
-        {"time": zoomtime+0.9, "zoom": 1.0, "center": (0.5, 0.5), "type": "static", "duration": 0.2, "speed": "smooth"},
-    ]
-}
+# if not os.path.exists(overlay_output_path):
+#     TransitionProcessor.save_video(overlay_video, overlay_output_path)
+# zoomtime = cross_fade_junction_info["start"] -0.3
+# zoom_config = {
+#     "zoom_sequence": [
+#         {"time": zoomtime, "zoom": 1.5, "center": (0.5, 0.5), "type": "dynamic", "duration": 0.3, "speed": "smooth"},
+#         {"time": zoomtime+0.3, "zoom": 1.3, "center": (0.5, 0.5), "type": "dynamic", "duration": 0.3, "speed": "smooth"},
+#         {"time": zoomtime+0.6, "zoom": 1.5, "center": (0.5, 0.5), "type": "dynamic", "duration": 0.3, "speed": "smooth"},
+#         {"time": zoomtime+0.9, "zoom": 1.0, "center": (0.5, 0.5), "type": "static", "duration": 0.2, "speed": "smooth"},
+#     ]
+# }
 
-apply_zoom_sequence_output_path = "outputs_test/apply_zoom_sequence_video.mp4"
+# apply_zoom_sequence_output_path = "outputs_test/apply_zoom_sequence_video.mp4"
 
-# ✅ FIXED: Create instance, don't use class method
-processor = vid_lib.SmartZoomProcessor()  # Create instance
-apply_zoom_sequence_video = processor.apply_zoom_sequence(overlay_video, zoom_config["zoom_sequence"])
+# apply_zoom_sequence_video = SmartZoomProcessor.apply_zoom_sequence(overlay_video, zoom_config["zoom_sequence"])
 
-TransitionProcessor.save_video(apply_zoom_sequence_video, apply_zoom_sequence_output_path)
+# TransitionProcessor.save_video(apply_zoom_sequence_video, apply_zoom_sequence_output_path)
+
+bbox_overlay_path="/Users/rajeshkammaluri/mine/content_creation2/gap_cutter_output2/20 Transitions (Orange)_segment_06.mp4"
+
+bbox_overlay = TransitionProcessor.load_video(bbox_overlay_path)
+bbox_overlay = bbox_overlay.resize(target_size)
+
+bbox_overlay_config5 = {
+                'mode': 'spatial',
+                'bbox': (100, 100, 400, 300),
+                'rotation': 0,
+                'scale': 1.0,
+                'chroma_key': False,
+                'opacity': 1,
+                'video': bbox_overlay,
+                'start': 2,
+            }
+actual_overlay_video = OverlayProcessor.apply_overlay(vid1, bbox_overlay_config5)
+
+bbox_overlay_output_path="outputs_test/bbox_overlay_video.mp4"
+if not os.path.exists(bbox_overlay_output_path):
+    TransitionProcessor.save_video(actual_overlay_video, bbox_overlay_output_path)
+
 print("done")

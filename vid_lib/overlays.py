@@ -46,6 +46,8 @@ class OverlayProcessor:
             return self._apply_advanced_blend_overlay_concat(base_clip, overlay_video, start_time, config)
         elif overlay_mode == 'fullscreen':
             return self._apply_fullscreen_overlay_concat(base_clip, overlay_video, start_time, config)
+        elif overlay_mode == 'spatial':
+            return self._apply_spatial_overlay_concat(base_clip, overlay_video, start_time, config)
         else:
             return self._apply_blend_overlay_concat(base_clip, overlay_video, start_time, config)
     
@@ -449,9 +451,312 @@ class OverlayProcessor:
             print(f"⚠️ Advanced blend overlay failed: {e}, returning original")
             return base_clip
     
+    def _apply_spatial_overlay_concat(self, 
+                                    base_clip: VideoFileClip,
+                                    overlay_video: VideoFileClip,
+                                    start_time: float,
+                                    config: Dict[str, Any]) -> VideoFileClip:
+        """
+        Apply spatial overlay with bbox positioning, rotation, scaling, and optional chroma key.
+        
+        Config format:
+        {
+            'mode': 'static' or 'dynamic',  # Default: 'static'
+            'bbox': (x, y, width, height),  # Position and size in pixels
+            'rotation': 90,  # Degrees (can be >360 for multiple rotations)
+            'scale': 1.5,  # Uniform scale or (scale_x, scale_y)
+            
+            # Chroma Key (optional)
+            'chroma_key': True,
+            'chroma_color': (0, 0, 0),  # Default: black
+            'chroma_tolerance': 30,
+            'chroma_softness': 2,
+            
+            # Dynamic Mode Only
+            'end_bbox': (x2, y2, width2, height2),
+            'end_rotation': 180,
+            'end_scale': 0.8,
+            'easing': 'ease_in_out',
+            
+            # General
+            'duration': 3.0,
+            'opacity': 0.8,
+            'fade_in': 0.2,
+            'fade_out': 0.2
+        }
+        """
+        # Extract configuration
+        spatial_mode = config.get('mode', 'static')
+        bbox = config.get('bbox', (0, 0, overlay_video.w, overlay_video.h))
+        rotation = config.get('rotation', 0)
+        scale = config.get('scale', 1.0)
+        
+        chroma_key = config.get('chroma_key', False)
+        chroma_color = config.get('chroma_color', (0, 0, 0))
+        chroma_tolerance = config.get('chroma_tolerance', 30)
+        chroma_softness = config.get('chroma_softness', 2)
+        
+        duration = config.get('duration', overlay_video.duration)
+        opacity = config.get('opacity', 1.0)
+        fade_in = config.get('fade_in', 0.0)
+        fade_out = config.get('fade_out', 0.0)
+        easing = config.get('easing', 'ease_in_out')
+        
+        # Dynamic mode parameters
+        end_bbox = config.get('end_bbox', bbox)
+        end_rotation = config.get('end_rotation', rotation)
+        end_scale = config.get('end_scale', scale)
+        
+        # Calculate timing
+        overlay_start = max(0, start_time)
+        overlay_end = min(base_clip.duration, overlay_start + duration)
+        actual_duration = overlay_end - overlay_start
+        
+        if actual_duration <= 0:
+            return base_clip
+        
+        try:
+            overlay_video = overlay_video.set_fps(base_clip.fps)
+            
+            # Create spatial transformation function (rotation, scale, chroma only)
+            def apply_spatial_transform(get_frame, t):
+                frame = get_frame(t)
+                
+                # Apply chroma key if enabled
+                if chroma_key:
+                    frame = self._apply_chroma_key_to_frame(frame, chroma_color, chroma_tolerance, chroma_softness)
+                
+                # Calculate current spatial properties
+                if spatial_mode == 'dynamic':
+                    progress = t / actual_duration if actual_duration > 0 else 0
+                    progress = self._apply_spatial_easing(progress, easing)
+                    
+                    current_bbox = self._interpolate_bbox(bbox, end_bbox, progress)
+                    current_rotation = self._interpolate_value(rotation, end_rotation, progress)
+                    current_scale = self._interpolate_scale(scale, end_scale, progress)
+                else:
+                    current_bbox = bbox
+                    current_rotation = rotation
+                    current_scale = scale
+                
+                # Apply only rotation and scaling transformations (not positioning)
+                transformed_frame = self._apply_rotation_scale_to_frame(
+                    frame, current_bbox[2:4], current_rotation, current_scale
+                )
+                
+                return transformed_frame
+            
+            parts = []
+            
+            # Part 1: Before overlay
+            if overlay_start > 0:
+                parts.append(base_clip.subclip(0, overlay_start))
+            
+            # Part 2: Spatial overlay section
+            middle_base = base_clip.subclip(overlay_start, overlay_end)
+            overlay_clip = overlay_video.subclip(0, min(actual_duration, overlay_video.duration))
+            
+            # Apply spatial transformations
+            spatial_overlay = overlay_clip.fl(apply_spatial_transform)
+            
+            # Set position and sizing dynamically
+            if spatial_mode == 'dynamic':
+                # For dynamic mode, we need to set position and size dynamically
+                def get_position(t):
+                    progress = t / actual_duration if actual_duration > 0 else 0
+                    progress = self._apply_spatial_easing(progress, easing)
+                    current_bbox = self._interpolate_bbox(bbox, end_bbox, progress)
+                    return (current_bbox[0], current_bbox[1])  # x, y position
+                
+                def get_size(t):
+                    progress = t / actual_duration if actual_duration > 0 else 0
+                    progress = self._apply_spatial_easing(progress, easing)
+                    current_bbox = self._interpolate_bbox(bbox, end_bbox, progress)
+                    current_scale = self._interpolate_scale(scale, end_scale, progress)
+                    
+                    if isinstance(current_scale, (int, float)):
+                        scale_x = scale_y = current_scale
+                    else:
+                        scale_x, scale_y = current_scale
+                    
+                    return (int(current_bbox[2] * scale_x), int(current_bbox[3] * scale_y))
+                
+                spatial_overlay = spatial_overlay.set_position(get_position)
+                # Note: Dynamic resizing would require custom implementation
+            else:
+                # Static position and size
+                spatial_overlay = spatial_overlay.set_position((bbox[0], bbox[1]))
+                # Resize to bbox size
+                target_w, target_h = bbox[2], bbox[3]
+                if isinstance(scale, (int, float)):
+                    target_w = int(target_w * scale)
+                    target_h = int(target_h * scale)
+                elif isinstance(scale, tuple):
+                    target_w = int(target_w * scale[0])
+                    target_h = int(target_h * scale[1])
+                
+                if (target_w, target_h) != (spatial_overlay.w, spatial_overlay.h):
+                    spatial_overlay = spatial_overlay.resize((target_w, target_h))
+            
+            spatial_overlay = spatial_overlay.set_opacity(opacity)
+            
+            # Apply fade effects
+            if fade_in > 0:
+                spatial_overlay = spatial_overlay.fadein(min(fade_in, actual_duration / 2))
+            if fade_out > 0:
+                spatial_overlay = spatial_overlay.fadeout(min(fade_out, actual_duration / 2))
+            
+            # Composite the spatial overlay
+            blended_middle = CompositeVideoClip([middle_base, spatial_overlay], size=base_clip.size)
+            blended_middle = blended_middle.set_fps(base_clip.fps)
+            parts.append(blended_middle)
+            
+            # Part 3: After overlay
+            if overlay_end < base_clip.duration:
+                parts.append(base_clip.subclip(overlay_end, base_clip.duration))
+            
+            result = concatenate_videoclips(parts)
+            if hasattr(base_clip, 'audio') and base_clip.audio:
+                result = result.set_audio(base_clip.audio)
+            
+            return result
+            
+        except Exception as e:
+            print(f"⚠️ Spatial overlay failed: {e}, returning original")
+            return base_clip
+    
     def _color_distance(self, color1: np.ndarray, color2: Tuple[int, int, int]) -> float:
         """Calculate Euclidean distance between two colors."""
         return np.sqrt(sum((int(color1[i]) - color2[i]) ** 2 for i in range(3)))
+    
+    def _apply_chroma_key_to_frame(self, frame: np.ndarray, key_color: Tuple[int, int, int], 
+                                  tolerance: int, softness: int) -> np.ndarray:
+        """Apply chroma key removal to a single frame."""
+        # Convert frame to ensure uint8 format
+        if frame.dtype != np.uint8:
+            if frame.dtype == np.float64 or frame.dtype == np.float32:
+                frame = (np.clip(frame, 0.0, 1.0) * 255).astype(np.uint8)
+            else:
+                frame = np.clip(frame, 0, 255).astype(np.uint8)
+        
+        # Calculate color difference
+        diff = np.sqrt(np.sum((frame.astype(np.float32) - np.array(key_color))**2, axis=2))
+        
+        # Create alpha mask
+        alpha_mask = np.ones((frame.shape[0], frame.shape[1]), dtype=np.float32)
+        
+        # Hard key removal
+        alpha_mask[diff <= tolerance] = 0.0
+        
+        # Soft edge transition
+        if softness > 0:
+            soft_edge_mask = (diff > tolerance) & (diff <= tolerance + softness)
+            alpha_mask[soft_edge_mask] = (diff[soft_edge_mask] - tolerance) / softness
+            
+            # Apply Gaussian blur for smoother edges
+            alpha_mask = cv2.GaussianBlur(alpha_mask, (5, 5), softness / 2)
+        
+        # Apply alpha to frame
+        output_frame = frame.astype(np.float32)
+        for c in range(3):
+            output_frame[:, :, c] *= alpha_mask
+        
+        return output_frame.astype(np.uint8)
+    
+    def _apply_rotation_scale_to_frame(self, frame: np.ndarray, target_size: Tuple[int, int],
+                                     rotation: float, scale: Union[float, Tuple[float, float]]) -> np.ndarray:
+        """Apply rotation and scaling transformations to frame without positioning."""
+        # Convert frame to ensure uint8 format
+        if frame.dtype != np.uint8:
+            if frame.dtype == np.float64 or frame.dtype == np.float32:
+                frame = (np.clip(frame, 0.0, 1.0) * 255).astype(np.uint8)
+            else:
+                frame = np.clip(frame, 0, 255).astype(np.uint8)
+        
+        h, w = frame.shape[:2]
+        target_w, target_h = target_size
+        
+        # Handle scale
+        if isinstance(scale, (int, float)):
+            scale_x = scale_y = scale
+        else:
+            scale_x, scale_y = scale
+        
+        # First resize to target size if needed
+        if (w, h) != (target_w, target_h):
+            frame = cv2.resize(frame, (target_w, target_h), interpolation=cv2.INTER_LANCZOS4)
+        
+        # Apply rotation if needed
+        if rotation != 0:
+            # Calculate rotation matrix around center
+            center = (target_w // 2, target_h // 2)
+            rotation_matrix = cv2.getRotationMatrix2D(center, rotation, 1.0)
+            
+            # Apply rotation with transparent background
+            frame = cv2.warpAffine(frame, rotation_matrix, (target_w, target_h), 
+                                 flags=cv2.INTER_LANCZOS4, borderMode=cv2.BORDER_TRANSPARENT)
+        
+        # Apply final scaling if different from 1.0
+        if scale_x != 1.0 or scale_y != 1.0:
+            final_w = int(target_w * scale_x)
+            final_h = int(target_h * scale_y)
+            frame = cv2.resize(frame, (final_w, final_h), interpolation=cv2.INTER_LANCZOS4)
+        
+        return frame
+    
+    def _interpolate_bbox(self, start_bbox: Tuple[int, int, int, int], 
+                         end_bbox: Tuple[int, int, int, int], progress: float) -> Tuple[int, int, int, int]:
+        """Interpolate between two bounding boxes."""
+        x1, y1, w1, h1 = start_bbox
+        x2, y2, w2, h2 = end_bbox
+        
+        x = int(x1 + (x2 - x1) * progress)
+        y = int(y1 + (y2 - y1) * progress)
+        w = int(w1 + (w2 - w1) * progress)
+        h = int(h1 + (h2 - h1) * progress)
+        
+        return (x, y, w, h)
+    
+    def _interpolate_value(self, start_value: float, end_value: float, progress: float) -> float:
+        """Interpolate between two values."""
+        return start_value + (end_value - start_value) * progress
+    
+    def _interpolate_scale(self, start_scale: Union[float, Tuple[float, float]], 
+                          end_scale: Union[float, Tuple[float, float]], progress: float) -> Union[float, Tuple[float, float]]:
+        """Interpolate between two scale values."""
+        if isinstance(start_scale, (int, float)) and isinstance(end_scale, (int, float)):
+            return self._interpolate_value(start_scale, end_scale, progress)
+        
+        # Handle tuple scales
+        if isinstance(start_scale, (int, float)):
+            start_scale = (start_scale, start_scale)
+        if isinstance(end_scale, (int, float)):
+            end_scale = (end_scale, end_scale)
+        
+        x_scale = self._interpolate_value(start_scale[0], end_scale[0], progress)
+        y_scale = self._interpolate_value(start_scale[1], end_scale[1], progress)
+        
+        return (x_scale, y_scale)
+    
+    def _apply_spatial_easing(self, progress: float, easing: str) -> float:
+        """Apply easing function to progress value."""
+        progress = max(0.0, min(1.0, progress))  # Clamp to 0-1
+        
+        if easing == 'linear':
+            return progress
+        elif easing == 'ease_in':
+            return progress * progress * progress
+        elif easing == 'ease_out':
+            return 1 - (1 - progress) ** 3
+        elif easing == 'ease_in_out':
+            return progress * progress * (3.0 - 2.0 * progress)
+        elif easing == 'bounce':
+            if progress < 0.5:
+                return 2 * progress * progress
+            else:
+                return 1 - 2 * (1 - progress) * (1 - progress)
+        else:
+            return progress  # Default to linear
     
     def get_overlay_presets(self) -> Dict[str, Dict[str, Any]]:
         """Get predefined overlay presets for common use cases."""
@@ -493,5 +798,49 @@ class OverlayProcessor:
                 'blend_mode': 'additive',
                 'opacity': 0.4,
                 'position': 'center'
+            },
+            # Spatial overlay presets
+            'spatial_static': {
+                'mode': 'spatial',
+                'bbox': (100, 100, 400, 300),
+                'rotation': 0,
+                'scale': 1.0,
+                'chroma_key': False,
+                'opacity': 0.8
+            },
+            'spatial_rotating': {
+                'mode': 'spatial',
+                'bbox': (200, 200, 300, 300),
+                'rotation': 0,
+                'end_rotation': 360,
+                'scale': 1.0,
+                'chroma_key': True,
+                'chroma_color': (0, 0, 0),
+                'opacity': 0.9,
+                'easing': 'ease_in_out'
+            },
+            'spatial_moving_scaling': {
+                'mode': 'spatial',
+                'bbox': (50, 50, 200, 200),
+                'end_bbox': (500, 400, 300, 300),
+                'scale': 0.5,
+                'end_scale': 1.5,
+                'rotation': 0,
+                'end_rotation': 180,
+                'chroma_key': True,
+                'chroma_color': (0, 0, 0),
+                'opacity': 0.8,
+                'fade_in': 0.3,
+                'fade_out': 0.3,
+                'easing': 'ease_in_out'
+            },
+            'chroma_black_removal': {
+                'mode': 'spatial',
+                'bbox': (0, 0, 800, 600),
+                'chroma_key': True,
+                'chroma_color': (0, 0, 0),
+                'chroma_tolerance': 30,
+                'chroma_softness': 3,
+                'opacity': 1.0
             }
         }
