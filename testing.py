@@ -70,7 +70,7 @@ if not os.path.exists(output_path):
 
 # TransitionProcessor.save_video(apply_zoom_sequence_video, apply_zoom_sequence_output_path)
 
-bbox_overlay_path="/Users/rajeshkammaluri/mine/content_creation2/input_vids/arrows/arc_arrow_glow_512x512.mp4"
+bbox_overlay_path="/Users/rajeshkammaluri/mine/content_creation2/input_vids/sliders/slider_multiple_sliders.mp4"
 
 bbox_overlay = TransitionProcessor.load_video(bbox_overlay_path)
 bbox_overlay = bbox_overlay.resize(target_size)
@@ -91,7 +91,7 @@ bbox_overlay_config5 = {
                 'opacity': 1,  # Semi-transparent
                 'video': bbox_overlay,
                 'start': 1.0,    # Start at 1 second
-                'duration': 2.0, # 2 second duration
+                'duration': 4.0, # 2 second duration
             }
 actual_overlay_video = OverlayProcessor.apply_overlay(vid1, bbox_overlay_config5)
 

@@ -528,6 +528,17 @@ class OverlayProcessor:
             middle_base = base_clip.subclip(overlay_start, overlay_end)
             overlay_clip = overlay_video.subclip(0, min(actual_duration, overlay_video.duration))
             
+            # Resize overlay to bbox dimensions FIRST
+            bbox_x, bbox_y, bbox_width, bbox_height = bbox
+            print(f"📦 BBox: x={bbox_x}, y={bbox_y}, w={bbox_width}, h={bbox_height}")
+            print(f"📹 Original overlay size: {overlay_clip.w}x{overlay_clip.h}")
+            
+            if (overlay_clip.w, overlay_clip.h) != (bbox_width, bbox_height):
+                overlay_clip = overlay_clip.resize((bbox_width, bbox_height))
+                print(f"📏 Resized overlay to bbox size: {bbox_width}x{bbox_height}")
+            else:
+                print(f"✅ Overlay already at bbox size: {bbox_width}x{bbox_height}")
+            
             # Apply chroma key if enabled - use simple working approach
             if chroma_key:
                 try:
@@ -574,27 +585,27 @@ class OverlayProcessor:
                 
                 spatial_overlay = spatial_overlay.set_position(get_position)
             else:
-                # Static mode - use MoviePy methods
-                target_w, target_h = bbox[2], bbox[3]
-                
-                # Apply scaling
-                if isinstance(scale, (int, float)):
-                    target_w = int(target_w * scale)
-                    target_h = int(target_h * scale)
-                elif isinstance(scale, tuple):
-                    target_w = int(target_w * scale[0])
-                    target_h = int(target_h * scale[1])
-                
-                # Resize if needed
-                if (target_w, target_h) != (spatial_overlay.w, spatial_overlay.h):
+                # Static mode - overlay is already resized to bbox dimensions
+                # Apply scaling if specified
+                if scale != 1.0:
+                    if isinstance(scale, (int, float)):
+                        target_w = int(bbox_width * scale)
+                        target_h = int(bbox_height * scale)
+                    elif isinstance(scale, tuple):
+                        target_w = int(bbox_width * scale[0])
+                        target_h = int(bbox_height * scale[1])
+                    
                     spatial_overlay = spatial_overlay.resize((target_w, target_h))
+                    print(f"🔍 Applied scaling: {scale} -> {target_w}x{target_h}")
                 
                 # Apply rotation if needed
                 if rotation != 0:
                     spatial_overlay = spatial_overlay.rotate(rotation, expand=False)
+                    print(f"🔄 Applied rotation: {rotation}°")
                 
-                # Set position
-                spatial_overlay = spatial_overlay.set_position((bbox[0], bbox[1]))
+                # Set position (x, y from bbox)
+                spatial_overlay = spatial_overlay.set_position((bbox_x, bbox_y))
+                print(f"📍 Set position: ({bbox_x}, {bbox_y})")
             
             spatial_overlay = spatial_overlay.set_opacity(opacity)
             
