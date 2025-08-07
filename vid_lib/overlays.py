@@ -518,34 +518,6 @@ class OverlayProcessor:
         try:
             overlay_video = overlay_video.set_fps(base_clip.fps)
             
-            # Create spatial transformation function (rotation, scale, chroma only)
-            def apply_spatial_transform(get_frame, t):
-                frame = get_frame(t)
-                
-                # Apply chroma key if enabled
-                if chroma_key:
-                    frame = self._apply_chroma_key_to_frame(frame, chroma_color, chroma_tolerance, chroma_softness)
-                
-                # Calculate current spatial properties
-                if spatial_mode == 'dynamic':
-                    progress = t / actual_duration if actual_duration > 0 else 0
-                    progress = self._apply_spatial_easing(progress, easing)
-                    
-                    current_bbox = self._interpolate_bbox(bbox, end_bbox, progress)
-                    current_rotation = self._interpolate_value(rotation, end_rotation, progress)
-                    current_scale = self._interpolate_scale(scale, end_scale, progress)
-                else:
-                    current_bbox = bbox
-                    current_rotation = rotation
-                    current_scale = scale
-                
-                # Apply only rotation and scaling transformations (not positioning)
-                transformed_frame = self._apply_rotation_scale_to_frame(
-                    frame, current_bbox[2:4], current_rotation, current_scale
-                )
-                
-                return transformed_frame
-            
             parts = []
             
             # Part 1: Before overlay
@@ -556,38 +528,56 @@ class OverlayProcessor:
             middle_base = base_clip.subclip(overlay_start, overlay_end)
             overlay_clip = overlay_video.subclip(0, min(actual_duration, overlay_video.duration))
             
-            # Apply spatial transformations
-            spatial_overlay = overlay_clip.fl(apply_spatial_transform)
+            # Apply chroma key if enabled - use simple working approach
+            if chroma_key:
+                try:
+                    # Use MoviePy's mask_color function for proper transparency
+                    from moviepy.video.fx.mask_color import mask_color
+                    
+                    # Convert RGB to the format MoviePy expects
+                    color_to_mask = [c/255.0 for c in chroma_color]  # Normalize to 0-1
+                    threshold = chroma_tolerance / 255.0  # Normalize threshold
+                    
+                    overlay_clip = mask_color(overlay_clip, color=color_to_mask, thr=threshold, s=chroma_softness)
+                    print(f"✅ Chroma key applied with mask_color: {chroma_color}, tolerance={chroma_tolerance}")
+                except Exception as e:
+                    print(f"⚠️ Chroma key error: {e}")
+                    # Continue without chroma key
+                    pass
             
-            # Set position and sizing dynamically
+            # Apply transformations using MoviePy methods for better stability
+            spatial_overlay = overlay_clip
+            
+            # Handle sizing and scaling
             if spatial_mode == 'dynamic':
-                # For dynamic mode, we need to set position and size dynamically
+                # For dynamic mode - this is complex, so we'll use frame-by-frame transformation
+                def dynamic_transform(get_frame, t):
+                    frame = get_frame(t)
+                    progress = t / actual_duration if actual_duration > 0 else 0
+                    progress = self._apply_spatial_easing(progress, easing)
+                    
+                    current_bbox = self._interpolate_bbox(bbox, end_bbox, progress)
+                    current_rotation = self._interpolate_value(rotation, end_rotation, progress)
+                    current_scale = self._interpolate_scale(scale, end_scale, progress)
+                    
+                    # Apply transformations
+                    return self._apply_spatial_transform_safe(frame, current_bbox[2:4], current_rotation, current_scale)
+                
+                spatial_overlay = spatial_overlay.fl(dynamic_transform)
+                
+                # Dynamic position
                 def get_position(t):
                     progress = t / actual_duration if actual_duration > 0 else 0
                     progress = self._apply_spatial_easing(progress, easing)
                     current_bbox = self._interpolate_bbox(bbox, end_bbox, progress)
-                    return (current_bbox[0], current_bbox[1])  # x, y position
-                
-                def get_size(t):
-                    progress = t / actual_duration if actual_duration > 0 else 0
-                    progress = self._apply_spatial_easing(progress, easing)
-                    current_bbox = self._interpolate_bbox(bbox, end_bbox, progress)
-                    current_scale = self._interpolate_scale(scale, end_scale, progress)
-                    
-                    if isinstance(current_scale, (int, float)):
-                        scale_x = scale_y = current_scale
-                    else:
-                        scale_x, scale_y = current_scale
-                    
-                    return (int(current_bbox[2] * scale_x), int(current_bbox[3] * scale_y))
+                    return (current_bbox[0], current_bbox[1])
                 
                 spatial_overlay = spatial_overlay.set_position(get_position)
-                # Note: Dynamic resizing would require custom implementation
             else:
-                # Static position and size
-                spatial_overlay = spatial_overlay.set_position((bbox[0], bbox[1]))
-                # Resize to bbox size
+                # Static mode - use MoviePy methods
                 target_w, target_h = bbox[2], bbox[3]
+                
+                # Apply scaling
                 if isinstance(scale, (int, float)):
                     target_w = int(target_w * scale)
                     target_h = int(target_h * scale)
@@ -595,8 +585,16 @@ class OverlayProcessor:
                     target_w = int(target_w * scale[0])
                     target_h = int(target_h * scale[1])
                 
+                # Resize if needed
                 if (target_w, target_h) != (spatial_overlay.w, spatial_overlay.h):
                     spatial_overlay = spatial_overlay.resize((target_w, target_h))
+                
+                # Apply rotation if needed
+                if rotation != 0:
+                    spatial_overlay = spatial_overlay.rotate(rotation, expand=False)
+                
+                # Set position
+                spatial_overlay = spatial_overlay.set_position((bbox[0], bbox[1]))
             
             spatial_overlay = spatial_overlay.set_opacity(opacity)
             
@@ -631,7 +629,7 @@ class OverlayProcessor:
     
     def _apply_chroma_key_to_frame(self, frame: np.ndarray, key_color: Tuple[int, int, int], 
                                   tolerance: int, softness: int) -> np.ndarray:
-        """Apply chroma key removal to a single frame."""
+        """Apply chroma key removal to a single frame with better transparency handling."""
         # Convert frame to ensure uint8 format
         if frame.dtype != np.uint8:
             if frame.dtype == np.float64 or frame.dtype == np.float32:
@@ -639,13 +637,122 @@ class OverlayProcessor:
             else:
                 frame = np.clip(frame, 0, 255).astype(np.uint8)
         
+        h, w = frame.shape[:2]
+        
+        # Calculate color difference using improved method
+        key_color_array = np.array(key_color, dtype=np.float32)
+        frame_float = frame.astype(np.float32)
+        
+        # Use Euclidean distance in RGB space
+        diff = np.sqrt(np.sum((frame_float - key_color_array)**2, axis=2))
+        
+        # Create alpha mask with better precision
+        alpha_mask = np.ones((h, w), dtype=np.float32)
+        
+        # Hard key removal - completely transparent
+        alpha_mask[diff <= tolerance] = 0.0
+        
+        # Soft edge transition for better anti-aliasing
+        if softness > 0:
+            soft_edge_mask = (diff > tolerance) & (diff <= tolerance + softness)
+            alpha_mask[soft_edge_mask] = (diff[soft_edge_mask] - tolerance) / softness
+            
+            # Apply Gaussian blur for smoother edges
+            alpha_mask = cv2.GaussianBlur(alpha_mask, (3, 3), softness / 3)
+        
+        # Apply transparency by making pixels transparent (black where alpha is 0)
+        output_frame = frame.astype(np.float32)
+        
+        # Apply alpha mask to RGB channels - where alpha is 0, make it black
+        for c in range(3):
+            output_frame[:, :, c] *= alpha_mask
+        
+        # Keep RGB format (3 channels) for MoviePy compatibility
+        return output_frame.astype(np.uint8)
+    
+    def _create_chroma_mask(self, frame: np.ndarray, key_color: Tuple[int, int, int], 
+                           tolerance: int, softness: int) -> np.ndarray:
+        """Create a grayscale mask for chroma keying (for use with MoviePy masks)."""
+        # Convert frame to ensure uint8 format
+        if frame.dtype != np.uint8:
+            if frame.dtype == np.float64 or frame.dtype == np.float32:
+                frame = (np.clip(frame, 0.0, 1.0) * 255).astype(np.uint8)
+            else:
+                frame = np.clip(frame, 0, 255).astype(np.uint8)
+        
+        h, w = frame.shape[:2]
+        
+        # Calculate color difference using improved method
+        key_color_array = np.array(key_color, dtype=np.float32)
+        frame_float = frame.astype(np.float32)
+        
+        # Use Euclidean distance in RGB space
+        diff = np.sqrt(np.sum((frame_float - key_color_array)**2, axis=2))
+        
+        # Create alpha mask with better precision
+        alpha_mask = np.ones((h, w), dtype=np.float32)
+        
+        # Hard key removal - completely transparent
+        alpha_mask[diff <= tolerance] = 0.0
+        
+        # Soft edge transition for better anti-aliasing
+        if softness > 0:
+            soft_edge_mask = (diff > tolerance) & (diff <= tolerance + softness)
+            alpha_mask[soft_edge_mask] = (diff[soft_edge_mask] - tolerance) / softness
+            
+            # Apply Gaussian blur for smoother edges
+            alpha_mask = cv2.GaussianBlur(alpha_mask, (3, 3), softness / 3)
+        
+        # Return grayscale mask (values 0-255)
+        return (alpha_mask * 255).astype(np.uint8)
+    
+    def _simple_chroma_key(self, frame: np.ndarray, key_color: Tuple[int, int, int], tolerance: int) -> np.ndarray:
+        """Simple chroma key that makes matching pixels black/transparent."""
+        # Ensure uint8 format
+        if frame.dtype != np.uint8:
+            if frame.dtype == np.float64 or frame.dtype == np.float32:
+                frame = (np.clip(frame, 0.0, 1.0) * 255).astype(np.uint8)
+            else:
+                frame = np.clip(frame, 0, 255).astype(np.uint8)
+        
         # Calculate color difference
-        diff = np.sqrt(np.sum((frame.astype(np.float32) - np.array(key_color))**2, axis=2))
+        key_color_array = np.array(key_color, dtype=np.float32)
+        frame_float = frame.astype(np.float32)
+        diff = np.sqrt(np.sum((frame_float - key_color_array)**2, axis=2))
+        
+        # Create mask where pixels are close to key color
+        mask = diff <= tolerance
+        
+        # Make matching pixels black (effectively transparent in composition)
+        output_frame = frame.copy()
+        output_frame[mask] = [0, 0, 0]  # Set to black
+        
+        return output_frame
+    
+    def _apply_chroma_key_direct(self, frame: np.ndarray, key_color: Tuple[int, int, int], 
+                                tolerance: int, softness: int) -> np.ndarray:
+        """Apply chroma key by creating transparency using mask-based approach."""
+        # This method will be used differently - we'll create a proper mask clip separately
+        # For now, let's use a more aggressive approach to remove black pixels
+        
+        # Ensure uint8 format
+        if frame.dtype != np.uint8:
+            if frame.dtype == np.float64 or frame.dtype == np.float32:
+                frame = (np.clip(frame, 0.0, 1.0) * 255).astype(np.uint8)
+            else:
+                frame = np.clip(frame, 0, 255).astype(np.uint8)
+        
+        # Calculate color difference using improved method
+        key_color_array = np.array(key_color, dtype=np.float32)
+        frame_float = frame.astype(np.float32)
+        
+        # Use Euclidean distance in RGB space
+        diff = np.sqrt(np.sum((frame_float - key_color_array)**2, axis=2))
         
         # Create alpha mask
         alpha_mask = np.ones((frame.shape[0], frame.shape[1]), dtype=np.float32)
         
-        # Hard key removal
+        # Hard key removal - completely transparent
         alpha_mask[diff <= tolerance] = 0.0
         
         # Soft edge transition
@@ -654,9 +761,11 @@ class OverlayProcessor:
             alpha_mask[soft_edge_mask] = (diff[soft_edge_mask] - tolerance) / softness
             
             # Apply Gaussian blur for smoother edges
-            alpha_mask = cv2.GaussianBlur(alpha_mask, (5, 5), softness / 2)
+            alpha_mask = cv2.GaussianBlur(alpha_mask, (3, 3), softness / 3)
         
-        # Apply alpha to frame
+        # Apply alpha to make pixels transparent
+        # Instead of creating RGBA, we'll make transparent pixels very dark (almost black)
+        # This will help with compositing
         output_frame = frame.astype(np.float32)
         for c in range(3):
             output_frame[:, :, c] *= alpha_mask
@@ -701,6 +810,57 @@ class OverlayProcessor:
             final_w = int(target_w * scale_x)
             final_h = int(target_h * scale_y)
             frame = cv2.resize(frame, (final_w, final_h), interpolation=cv2.INTER_LANCZOS4)
+        
+        return frame
+    
+    def _apply_spatial_transform_safe(self, frame: np.ndarray, target_size: Tuple[int, int],
+                                    rotation: float, scale: Union[float, Tuple[float, float]]) -> np.ndarray:
+        """Safer spatial transformation method that avoids corruption."""
+        # Convert frame to ensure uint8 format
+        if frame.dtype != np.uint8:
+            if frame.dtype == np.float64 or frame.dtype == np.float32:
+                frame = (np.clip(frame, 0.0, 1.0) * 255).astype(np.uint8)
+            else:
+                frame = np.clip(frame, 0, 255).astype(np.uint8)
+        
+        h, w = frame.shape[:2]
+        target_w, target_h = target_size
+        
+        # Handle scale
+        if isinstance(scale, (int, float)):
+            scale_x = scale_y = scale
+        else:
+            scale_x, scale_y = scale
+        
+        # Apply transformations step by step with error checking
+        try:
+            # First resize to target size if needed
+            if (w, h) != (target_w, target_h):
+                frame = cv2.resize(frame, (target_w, target_h), interpolation=cv2.INTER_LANCZOS4)
+            
+            # Apply rotation if needed (only if reasonable)
+            if rotation != 0 and abs(rotation) < 3600:  # Limit to 10 full rotations max
+                # Calculate rotation matrix around center
+                center = (target_w // 2, target_h // 2)
+                rotation_matrix = cv2.getRotationMatrix2D(center, rotation, 1.0)
+                
+                # Apply rotation with transparent background
+                frame = cv2.warpAffine(frame, rotation_matrix, (target_w, target_h), 
+                                     flags=cv2.INTER_LANCZOS4, 
+                                     borderMode=cv2.BORDER_CONSTANT,
+                                     borderValue=(0, 0, 0, 0) if frame.shape[2] == 4 else (0, 0, 0))
+            
+            # Apply final scaling if different from 1.0
+            if scale_x != 1.0 or scale_y != 1.0:
+                final_w = max(1, int(target_w * scale_x))
+                final_h = max(1, int(target_h * scale_y))
+                frame = cv2.resize(frame, (final_w, final_h), interpolation=cv2.INTER_LANCZOS4)
+        
+        except Exception as e:
+            print(f"⚠️ Spatial transform error: {e}, returning original frame")
+            # Return original frame if transformation fails
+            if frame.dtype != np.uint8:
+                frame = np.clip(frame, 0, 255).astype(np.uint8)
         
         return frame
     

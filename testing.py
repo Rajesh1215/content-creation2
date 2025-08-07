@@ -70,25 +70,37 @@ if not os.path.exists(output_path):
 
 # TransitionProcessor.save_video(apply_zoom_sequence_video, apply_zoom_sequence_output_path)
 
-bbox_overlay_path="/Users/rajeshkammaluri/mine/content_creation2/gap_cutter_output2/20 Transitions (Orange)_segment_06.mp4"
+bbox_overlay_path="/Users/rajeshkammaluri/mine/content_creation2/input_vids/arrows/arc_arrow_glow_512x512.mp4"
 
 bbox_overlay = TransitionProcessor.load_video(bbox_overlay_path)
 bbox_overlay = bbox_overlay.resize(target_size)
 
+print(f"🎯 Arrow video duration: {bbox_overlay.duration:.2f}s, size: {bbox_overlay.size}")
+print(f"🎯 Base video duration: {vid1.duration:.2f}s, size: {vid1.size}")
+
+# Test 2: With chroma key to remove black background
 bbox_overlay_config5 = {
                 'mode': 'spatial',
-                'bbox': (100, 100, 400, 300),
-                'rotation': 0,
-                'scale': 1.0,
-                'chroma_key': False,
-                'opacity': 1,
+                'bbox': (0, 0, 1920, 1080),  # Larger and more centered
+                'rotation': 0,   # No rotation first
+                'scale': 1.0,    # Normal size
+                'chroma_key': True,   # Enable chroma key
+                'chroma_color': (0, 0, 0),  # Remove black
+                'chroma_tolerance': 3,
+                'chroma_softness': 3,
+                'opacity': 1,  # Semi-transparent
                 'video': bbox_overlay,
-                'start': 2,
+                'start': 1.0,    # Start at 1 second
+                'duration': 2.0, # 2 second duration
             }
 actual_overlay_video = OverlayProcessor.apply_overlay(vid1, bbox_overlay_config5)
 
-bbox_overlay_output_path="outputs_test/bbox_overlay_video.mp4"
-if not os.path.exists(bbox_overlay_output_path):
-    TransitionProcessor.save_video(actual_overlay_video, bbox_overlay_output_path)
+bbox_overlay_output_path="outputs_test/bbox_overlay_video_debug.mp4"
+# Force creation by removing if exists
+if os.path.exists(bbox_overlay_output_path):
+    os.remove(bbox_overlay_output_path)
+print(f"📺 Saving spatial overlay to: {bbox_overlay_output_path}")
+print(f"📏 Result clip duration: {actual_overlay_video.duration:.2f}s, size: {actual_overlay_video.size}")
+TransitionProcessor.save_video(actual_overlay_video, bbox_overlay_output_path)
 
 print("done")
