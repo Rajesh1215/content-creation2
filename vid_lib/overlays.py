@@ -57,7 +57,7 @@ class OverlayProcessor:
         Apply overlay triggered at specific time (for transition integration).
         """
         config_with_time = config.copy()
-        config_with_time['start_time'] = trigger_time - config.get('duration', 1.0) / 2
+        config_with_time['start'] = trigger_time - config.get('duration', 1.0) / 2
         return self.apply_overlay(base_clip, config_with_time)
     
     def _apply_blend_overlay_concat(self, 

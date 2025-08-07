@@ -3,7 +3,7 @@ import os
 
 TransitionProcessor = vid_lib.TransitionProcessor()
 OverlayProcessor = vid_lib.OverlayProcessor()
-
+SmartZoomProcessor = vid_lib.SmartZoomProcessor()
 vid1_path="input_vids/vid1.mp4"
 vid2_path="input_vids/vid5.mp4"
 mask_path="/Users/rajeshkammaluri/mine/content_creation2/masks/12F888piCUPY.mp4"
@@ -50,6 +50,25 @@ if not os.path.exists(output_path):
 
 overlay_output_path="outputs_test/overlay_video.mp4"
 cross_fade_junction_info["video"]= overlay
-# if not os.path.exists(overlay_output_path):
 overlay_video = OverlayProcessor.apply_overlay(cross_fade_video, cross_fade_junction_info)
-TransitionProcessor.save_video(overlay_video, overlay_output_path)
+
+if not os.path.exists(overlay_output_path):
+    TransitionProcessor.save_video(overlay_video, overlay_output_path)
+zoomtime = cross_fade_junction_info["start"] -0.3
+zoom_config = {
+    "zoom_sequence": [
+        {"time": zoomtime, "zoom": 1.5, "center": (0.5, 0.5), "type": "dynamic", "duration": 0.3, "speed": "smooth"},
+        {"time": zoomtime+0.3, "zoom": 1.3, "center": (0.5, 0.5), "type": "dynamic", "duration": 0.3, "speed": "smooth"},
+        {"time": zoomtime+0.6, "zoom": 1.5, "center": (0.5, 0.5), "type": "dynamic", "duration": 0.3, "speed": "smooth"},
+        {"time": zoomtime+0.9, "zoom": 1.0, "center": (0.5, 0.5), "type": "static", "duration": 0.2, "speed": "smooth"},
+    ]
+}
+
+apply_zoom_sequence_output_path = "outputs_test/apply_zoom_sequence_video.mp4"
+
+# ✅ FIXED: Create instance, don't use class method
+processor = vid_lib.SmartZoomProcessor()  # Create instance
+apply_zoom_sequence_video = processor.apply_zoom_sequence(overlay_video, zoom_config["zoom_sequence"])
+
+TransitionProcessor.save_video(apply_zoom_sequence_video, apply_zoom_sequence_output_path)
+print("done")
