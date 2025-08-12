@@ -9,6 +9,8 @@ Features:
 ---------
 1. Core Transitions:
    - Fade transitions (cross, out_in, black, white)
+   - Slide transitions (left, right, up, down)
+   - Zoom transitions (zoom_in, zoom_out)
    - Mask-based transitions with color assignments
    - Concatenation transitions with junction detection
 
@@ -63,7 +65,7 @@ class TransitionProcessor:
         Args:
             video1 (VideoFileClip): First video clip
             video2 (VideoFileClip): Second video clip
-            transition_type (str): Type of transition ('fade', 'mask', 'concatenate')
+            transition_type (str): Type of transition ('fade', 'slide', 'zoom_in', 'zoom_out', 'mask', 'concatenate')
             transition_config (Dict): Transition-specific configuration
             
         Returns:
@@ -99,7 +101,7 @@ class TransitionProcessor:
         Args:
             video1 (VideoFileClip): First video clip
             video2 (VideoFileClip): Second video clip
-            transition_type (str): Type of transition ('fade', 'mask', 'concatenate')
+            transition_type (str): Type of transition ('fade', 'slide', 'zoom_in', 'zoom_out', 'mask', 'concatenate')
             transition_config (Dict): Transition-specific configuration
             effects_config (Dict): Effects configuration (brightness, saturation, etc.)
             overlay_config (Dict): Overlay configuration
@@ -192,6 +194,12 @@ class TransitionProcessor:
             return self._create_mask_transition(video1, video2, config)
         elif transition_type == 'concatenate':
             return self._create_concatenate_transition(video1, video2, config)
+        elif transition_type == 'slide':
+            return self._create_slide_transition(video1, video2, config)
+        elif transition_type == 'zoom_in':
+            return self._create_zoom_in_transition(video1, video2, config)
+        elif transition_type == 'zoom_out':
+            return self._create_zoom_out_transition(video1, video2, config)
         else:
             raise ValueError(f"Unknown transition type: {transition_type}")
     
@@ -383,6 +391,195 @@ class TransitionProcessor:
         
         # Simple concatenation
         final_video = concatenate_videoclips([video1, video2])
+        return final_video
+    
+    def _create_slide_transition(self, 
+                                video1: VideoFileClip, 
+                                video2: VideoFileClip,
+                                config: Dict[str, Any]) -> VideoFileClip:
+        """
+        Create slide transition with directional movement.
+        
+        Supports: left, right, up, down directions.
+        Junction point is the midpoint of the slide transition.
+        """
+        transition_duration = config.get('duration', 1.0)
+        direction = config.get('direction', 'left')  # left, right, up, down
+        
+        # Calculate junction point (midpoint of transition)
+        self.last_junction_point = video1.duration - transition_duration / 2
+        self.last_junction_duration = transition_duration
+        
+        # Prepare video segments
+        video1_main = video1.subclip(0, video1.duration - transition_duration)
+        video1_slide = video1.subclip(video1.duration - transition_duration, video1.duration)
+        video2_slide = video2.subclip(0, transition_duration)
+        video2_main = video2.subclip(transition_duration, video2.duration)
+        
+        # Ensure same dimensions
+        w, h = video1.size
+        video2_slide = video2_slide.resize((w, h))
+        
+        def slide_transform(clip, t, direction, is_incoming=False):
+            """Apply slide transformation based on direction."""
+            progress = t / transition_duration
+            
+            if direction == 'left':
+                if is_incoming:
+                    # Video2 slides in from right
+                    x_offset = w * (1 - progress)
+                else:
+                    # Video1 slides out to left
+                    x_offset = -w * progress
+            elif direction == 'right':
+                if is_incoming:
+                    # Video2 slides in from left
+                    x_offset = -w * (1 - progress)
+                else:
+                    # Video1 slides out to right
+                    x_offset = w * progress
+            elif direction == 'up':
+                if is_incoming:
+                    # Video2 slides in from bottom
+                    y_offset = h * (1 - progress)
+                else:
+                    # Video1 slides out to top
+                    y_offset = -h * progress
+                x_offset = 0
+            elif direction == 'down':
+                if is_incoming:
+                    # Video2 slides in from top
+                    y_offset = -h * (1 - progress)
+                else:
+                    # Video1 slides out to bottom
+                    y_offset = h * progress
+                x_offset = 0
+            else:
+                x_offset, y_offset = 0, 0
+            
+            if direction in ['left', 'right']:
+                return clip.set_position((x_offset, 0))
+            else:
+                return clip.set_position((x_offset, y_offset))
+        
+        # Create sliding clips
+        video1_sliding = video1_slide.set_position(lambda t: slide_transform(video1_slide, t, direction, False).pos(t))
+        video2_sliding = video2_slide.set_position(lambda t: slide_transform(video2_slide, t, direction, True).pos(t))
+        
+        # Create composite transition
+        transition_part = CompositeVideoClip([video1_sliding, video2_sliding], size=(w, h))
+        transition_part = transition_part.set_duration(transition_duration)
+        
+        # Combine all parts
+        final_video = concatenate_videoclips([video1_main, transition_part, video2_main])
+        return final_video
+    
+    def _create_zoom_in_transition(self, 
+                                  video1: VideoFileClip, 
+                                  video2: VideoFileClip,
+                                  config: Dict[str, Any]) -> VideoFileClip:
+        """
+        Create zoom-in transition where video2 zooms in from the center.
+        
+        Junction point is the midpoint of the zoom transition.
+        """
+        transition_duration = config.get('duration', 1.0)
+        zoom_factor = config.get('zoom_factor', 2.0)  # How much to zoom
+        
+        # Calculate junction point (midpoint of transition)
+        self.last_junction_point = video1.duration - transition_duration / 2
+        self.last_junction_duration = transition_duration
+        
+        # Prepare video segments
+        video1_main = video1.subclip(0, video1.duration - transition_duration)
+        video1_zoom = video1.subclip(video1.duration - transition_duration, video1.duration)
+        video2_zoom = video2.subclip(0, transition_duration)
+        video2_main = video2.subclip(transition_duration, video2.duration)
+        
+        # Ensure same dimensions
+        w, h = video1.size
+        video2_zoom = video2_zoom.resize((w, h))
+        
+        def zoom_in_effect(t):
+            """Create zoom-in effect for video2."""
+            progress = t / transition_duration
+            # Start small and grow to full size
+            scale = 0.1 + (1.0 - 0.1) * progress
+            opacity = progress  # Fade in as it zooms
+            
+            # Scale video2
+            scaled_video2 = video2_zoom.resize(scale).set_opacity(opacity)
+            
+            # Center the scaled video
+            x_pos = (w - scaled_video2.w) / 2
+            y_pos = (h - scaled_video2.h) / 2
+            positioned_video2 = scaled_video2.set_position((x_pos, y_pos))
+            
+            # Fade out video1
+            faded_video1 = video1_zoom.set_opacity(1 - progress * 0.5)
+            
+            return CompositeVideoClip([faded_video1, positioned_video2], size=(w, h))
+        
+        # Create transition clip
+        transition_part = zoom_in_effect(0).set_duration(transition_duration)
+        transition_part = transition_part.set_make_frame(lambda t: zoom_in_effect(t).get_frame(t))
+        
+        # Combine all parts
+        final_video = concatenate_videoclips([video1_main, transition_part, video2_main])
+        return final_video
+    
+    def _create_zoom_out_transition(self, 
+                                   video1: VideoFileClip, 
+                                   video2: VideoFileClip,
+                                   config: Dict[str, Any]) -> VideoFileClip:
+        """
+        Create zoom-out transition where video1 zooms out to reveal video2.
+        
+        Junction point is the midpoint of the zoom transition.
+        """
+        transition_duration = config.get('duration', 1.0)
+        zoom_factor = config.get('zoom_factor', 2.0)  # How much to zoom out
+        
+        # Calculate junction point (midpoint of transition)
+        self.last_junction_point = video1.duration - transition_duration / 2
+        self.last_junction_duration = transition_duration
+        
+        # Prepare video segments
+        video1_main = video1.subclip(0, video1.duration - transition_duration)
+        video1_zoom = video1.subclip(video1.duration - transition_duration, video1.duration)
+        video2_zoom = video2.subclip(0, transition_duration)
+        video2_main = video2.subclip(transition_duration, video2.duration)
+        
+        # Ensure same dimensions
+        w, h = video1.size
+        video2_zoom = video2_zoom.resize((w, h))
+        
+        def zoom_out_effect(t):
+            """Create zoom-out effect for video1."""
+            progress = t / transition_duration
+            # Start at normal size and grow larger
+            scale = 1.0 + (zoom_factor - 1.0) * progress
+            opacity = 1 - progress  # Fade out as it zooms
+            
+            # Scale video1
+            scaled_video1 = video1_zoom.resize(scale).set_opacity(opacity)
+            
+            # Center the scaled video
+            x_pos = (w - scaled_video1.w) / 2
+            y_pos = (h - scaled_video1.h) / 2
+            positioned_video1 = scaled_video1.set_position((x_pos, y_pos))
+            
+            # Fade in video2
+            faded_video2 = video2_zoom.set_opacity(progress)
+            
+            return CompositeVideoClip([faded_video2, positioned_video1], size=(w, h))
+        
+        # Create transition clip
+        transition_part = zoom_out_effect(0).set_duration(transition_duration)
+        transition_part = transition_part.set_make_frame(lambda t: zoom_out_effect(t).get_frame(t))
+        
+        # Combine all parts
+        final_video = concatenate_videoclips([video1_main, transition_part, video2_main])
         return final_video
     
     def _color_matches(self, pixel: np.ndarray, target_color: Tuple[int, int, int], tolerance: int) -> bool:
