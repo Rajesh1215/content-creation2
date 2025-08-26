@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+python-multipart
+aiofiles
+moviepy
+pillow
+numpy
+opencv-python
+python-dotenv
+colorlog
+pydantic

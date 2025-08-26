@@ -1,0 +1,58 @@
+{
+  "id": "comp_001",
+  "name": "Professional Intro with Logo",
+  "type": "component",
+  "settings": {
+    "dimensions": {
+      "width": 1920,
+      "height": 1080,
+      "aspect_ratio": "16:9",
+      "resize_mode": "fit"
+    }
+  },
+  "footage": {
+    "static": [
+      {
+        "id": "static_logo",
+        "name": "Logo Animation",
+        "path": "input/logos/company_logo.mp4",
+        "duration": 3.0,
+        "locked": true
+      }
+    ],
+    "dynamic": [
+      {
+        "id": "main_content",
+        "name": "Main Video Content",
+        "placeholder": "Select your main video",
+        "selected_path": null,
+        "constraints": {
+          "min_duration": 5.0,
+          "aspect_ratio": "16:9"
+        }
+      },
+      {
+        "id": "outro_content",
+        "name": "Outro Video",
+        "placeholder": "Select outro video",
+        "selected_path": null,
+        "constraints": {
+          "min_duration": 2.0
+        }
+      }
+    ]
+  },
+  "operations": [
+    {
+      "type": "concatenate",
+      "targets": ["static_logo", "main_content", "outro_content"],
+      "transition": "fade",
+      "duration": 0.5
+    }
+  ],
+  "metadata": {
+    "created_at": "2024-01-15",
+    "tags": ["intro", "professional", "logo"],
+    "description": "Professional intro sequence with company logo and dynamic content slots"
+  }
+}
