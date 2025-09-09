@@ -1,0 +1,283 @@
+{
+  "folder": "/Users/rajeshkammaluri/mine/content_creation2/rawphotages/",
+  "analysis_date": "2025-09-07T16:33:19.099698",
+  "files": [
+    {
+      "file": "7.mp4",
+      "duration": 6.73,
+      "silence_sections": [
+        {
+          "time": "00:06.5 - 00:06.7",
+          "duration": 0.23,
+          "avg_db": -69.0
+        }
+      ],
+      "low_sections": [
+        {
+          "time": "00:00.0 - 00:00.5",
+          "duration": 0.5,
+          "avg_db": -48.9
+        }
+      ],
+      "normal_sections": [],
+      "loud_sections": [
+        {
+          "time": "00:00.5 - 00:06.5",
+          "duration": 6.0,
+          "avg_db": -10.9
+        }
+      ]
+    },
+    {
+      "file": "6.mp4",
+      "duration": 4.13,
+      "silence_sections": [
+        {
+          "time": "00:04.0 - 00:04.1",
+          "duration": 0.13,
+          "avg_db": -64.4
+        }
+      ],
+      "low_sections": [],
+      "normal_sections": [],
+      "loud_sections": [
+        {
+          "time": "00:00.0 - 00:04.0",
+          "duration": 4.0,
+          "avg_db": -8.7
+        }
+      ]
+    },
+    {
+      "file": "4.mp4",
+      "duration": 6.03,
+      "silence_sections": [
+        {
+          "time": "00:06.0 - 00:06.0",
+          "duration": 0.03,
+          "avg_db": -79.0
+        }
+      ],
+      "low_sections": [],
+      "normal_sections": [
+        {
+          "time": "00:00.0 - 00:00.5",
+          "duration": 0.5,
+          "avg_db": -31.9
+        },
+        {
+          "time": "00:05.5 - 00:06.0",
+          "duration": 0.5,
+          "avg_db": -28.8
+        }
+      ],
+      "loud_sections": [
+        {
+          "time": "00:00.5 - 00:05.5",
+          "duration": 5.0,
+          "avg_db": -8.3
+        }
+      ]
+    },
+    {
+      "file": "5.mp4",
+      "duration": 12.8,
+      "silence_sections": [
+        {
+          "time": "00:00.0 - 00:00.5",
+          "duration": 0.5,
+          "avg_db": -61.7
+        },
+        {
+          "time": "00:12.5 - 00:12.8",
+          "duration": 0.3,
+          "avg_db": -69.8
+        }
+      ],
+      "low_sections": [],
+      "normal_sections": [],
+      "loud_sections": [
+        {
+          "time": "00:00.5 - 00:12.5",
+          "duration": 12.0,
+          "avg_db": -10.7
+        }
+      ]
+    },
+    {
+      "file": "1.mp4",
+      "duration": 6.73,
+      "silence_sections": [
+        {
+          "time": "00:06.0 - 00:06.7",
+          "duration": 0.73,
+          "avg_db": -69.4
+        }
+      ],
+      "low_sections": [],
+      "normal_sections": [
+        {
+          "time": "00:00.0 - 00:00.5",
+          "duration": 0.5,
+          "avg_db": -35.3
+        }
+      ],
+      "loud_sections": [
+        {
+          "time": "00:00.5 - 00:06.0",
+          "duration": 5.5,
+          "avg_db": -7.4
+        }
+      ]
+    },
+    {
+      "file": "2.mp4",
+      "duration": 7.93,
+      "silence_sections": [
+        {
+          "time": "00:07.5 - 00:07.9",
+          "duration": 0.43,
+          "avg_db": -66.1
+        }
+      ],
+      "low_sections": [],
+      "normal_sections": [
+        {
+          "time": "00:00.0 - 00:00.5",
+          "duration": 0.5,
+          "avg_db": -28.1
+        }
+      ],
+      "loud_sections": [
+        {
+          "time": "00:00.5 - 00:07.5",
+          "duration": 7.0,
+          "avg_db": -7.9
+        }
+      ]
+    },
+    {
+      "file": "3.mp4",
+      "duration": 7.47,
+      "silence_sections": [],
+      "low_sections": [],
+      "normal_sections": [
+        {
+          "time": "00:07.0 - 00:07.5",
+          "duration": 0.47,
+          "avg_db": -35.2
+        }
+      ],
+      "loud_sections": [
+        {
+          "time": "00:00.0 - 00:07.0",
+          "duration": 7.0,
+          "avg_db": -7.2
+        }
+      ]
+    },
+    {
+      "file": "11.mp4",
+      "duration": 10.83,
+      "silence_sections": [
+        {
+          "time": "00:09.0 - 00:10.8",
+          "duration": 1.83,
+          "avg_db": -66.5
+        }
+      ],
+      "low_sections": [],
+      "normal_sections": [
+        {
+          "time": "00:00.0 - 00:00.5",
+          "duration": 0.5,
+          "avg_db": -39.5
+        }
+      ],
+      "loud_sections": [
+        {
+          "time": "00:00.5 - 00:09.0",
+          "duration": 8.5,
+          "avg_db": -10.0
+        }
+      ]
+    },
+    {
+      "file": "10.mp4",
+      "duration": 6.73,
+      "silence_sections": [
+        {
+          "time": "00:06.5 - 00:06.7",
+          "duration": 0.23,
+          "avg_db": -71.7
+        }
+      ],
+      "low_sections": [
+        {
+          "time": "00:00.0 - 00:00.5",
+          "duration": 0.5,
+          "avg_db": -41.5
+        }
+      ],
+      "normal_sections": [],
+      "loud_sections": [
+        {
+          "time": "00:00.5 - 00:06.5",
+          "duration": 6.0,
+          "avg_db": -10.4
+        }
+      ]
+    },
+    {
+      "file": "8.mp4",
+      "duration": 5.04,
+      "silence_sections": [
+        {
+          "time": "00:05.0 - 00:05.0",
+          "duration": 0.04,
+          "avg_db": -62.9
+        }
+      ],
+      "low_sections": [
+        {
+          "time": "00:00.0 - 00:00.5",
+          "duration": 0.5,
+          "avg_db": -46.9
+        }
+      ],
+      "normal_sections": [],
+      "loud_sections": [
+        {
+          "time": "00:00.5 - 00:05.0",
+          "duration": 4.5,
+          "avg_db": -11.4
+        }
+      ]
+    },
+    {
+      "file": "9.mp4",
+      "duration": 8.8,
+      "silence_sections": [
+        {
+          "time": "00:00.0 - 00:00.5",
+          "duration": 0.5,
+          "avg_db": -67.0
+        },
+        {
+          "time": "00:08.5 - 00:08.8",
+          "duration": 0.3,
+          "avg_db": -80.6
+        }
+      ],
+      "low_sections": [],
+      "normal_sections": [],
+      "loud_sections": [
+        {
+          "time": "00:00.5 - 00:08.5",
+          "duration": 8.0,
+          "avg_db": -15.5
+        }
+      ]
+    }
+  ]
+}
